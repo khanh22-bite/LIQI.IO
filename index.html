@@ -69,6 +69,17 @@
     .checkbox-container input { cursor: pointer; accent-color: var(--accent-color); width: 16px; height: 16px; }
 
     /* Grid Layout 4 cột */
+    #account-list { scroll-margin-top: 16px; }
+    #pagination { margin-top: 24px; text-align: center; color: var(--text-sub); font-size: 14px; }
+    #page-buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+    #page-buttons button {
+      background: var(--card-bg); color: var(--text-main); border: 1px solid var(--border-color);
+      border-radius: 8px; min-width: 40px; min-height: 42px; padding: 0 10px; cursor: pointer; font-weight: 600;
+    }
+    #page-buttons button:enabled:hover { border-color: var(--accent-color); }
+    #page-buttons button[aria-current] { background: var(--accent-color); color: var(--bg-color); }
+    #page-buttons button:disabled { opacity: .45; cursor: default; }
+
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
 
     /* Account Card */
@@ -229,6 +240,10 @@
     <div id="account-list" class="grid">
       <div class="status-msg"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải danh sách acc...</div>
     </div>
+    <nav id="pagination" aria-label="Phân trang tài khoản" hidden>
+      <div id="page-info" role="status"></div>
+      <div id="page-buttons"></div>
+    </nav>
   </div>
 
   <!-- LIGHTBOX MODAL -->
@@ -272,6 +287,8 @@
   </script>
 
   <script>
+    const PAGE_SIZE = 12;
+    let currentPage = 1;
     let rawAccounts = [];
     let currentPriceFilter = 'all';
     let searchTimeout = null;
@@ -316,7 +333,9 @@
       const parts=[[],[]],errors=[];
       const hidden=new Set(CONFIG.EXCLUDED_ACCOUNTS);
       const notice=document.getElementById('sync-notice');
-      function draw(){
+      const refreshing = rawAccounts.length > 0;
+      function draw(complete = false){
+        if (refreshing && !complete) return;
         rawAccounts=parts.flat().filter(a=>!hidden.has(formatDisplayCode(a.title||a.id).toUpperCase()));
         renderAccounts();
       }
@@ -344,7 +363,7 @@
         }
       }));
       notice.textContent=errors.length?'Chưa cập nhật được '+errors.join(', ')+'. Vui lòng xác nhận tình trạng acc qua Zalo.':'';
-      draw();
+      draw(true);
       loading=false;
     }
 
@@ -361,7 +380,7 @@
 
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => {
-        renderAccounts();
+        filterAccounts();
       }, 300);
     }
 
@@ -422,12 +441,14 @@
         }
       });
 
+      renderPagination(filtered.length);
       if (filtered.length === 0) {
         container.innerHTML = '<div class="status-msg">Không tìm thấy tài khoản phù hợp.</div>';
         return;
       }
 
-      filtered.forEach(acc => {
+      const start = (currentPage - 1) * PAGE_SIZE;
+      filtered.slice(start, start + PAGE_SIZE).forEach(acc => {
         const isAvailable = acc.status === 'Còn hàng';
         const displayCode = formatDisplayCode(acc.title || acc.id);
         
@@ -468,7 +489,47 @@
       });
     }
 
-    function filterAccounts() { renderAccounts(); }
+    function filterAccounts() {
+      currentPage = 1;
+      renderAccounts();
+    }
+
+    function renderPagination(total) {
+      const pages = Math.ceil(total / PAGE_SIZE);
+      currentPage = Math.min(currentPage, Math.max(1, pages));
+      const buttons = document.getElementById('page-buttons');
+      buttons.replaceChildren();
+      document.getElementById('pagination').hidden = pages <= 1;
+      if (pages <= 1) return;
+
+      document.getElementById('page-info').textContent =
+        `Trang ${currentPage} / ${pages} · ${total} tài khoản`;
+
+      function addButton(label, page, name) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.setAttribute('aria-label', name);
+        button.disabled = page < 1 || page > pages;
+        if (page === currentPage) button.setAttribute('aria-current', 'page');
+        button.onclick = () => {
+          currentPage = page;
+          renderAccounts();
+          const list = document.getElementById('account-list');
+          list.tabIndex = -1;
+          list.focus({preventScroll: true});
+          list.scrollIntoView({block: 'start'});
+        };
+        buttons.appendChild(button);
+      }
+
+      addButton('‹ Trước', currentPage - 1, 'Trang trước');
+      const first = Math.max(1, Math.min(currentPage - 1, pages - 2));
+      for (let page = first; page <= Math.min(first + 2, pages); page++) {
+        addButton(page, page, 'Trang ' + page);
+      }
+      addButton('Sau ›', currentPage + 1, 'Trang sau');
+    }
 
     function setPriceFilter(type, btn) {
       currentPriceFilter = type;
@@ -480,7 +541,7 @@
 
       document.querySelectorAll('.tag').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      renderAccounts();
+      filterAccounts();
     }
 
     function openImageModal(imgSrc) {
