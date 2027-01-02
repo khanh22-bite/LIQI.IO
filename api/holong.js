@@ -35,7 +35,9 @@ async function collect(){
   }
   await Promise.all([worker(),worker()])
   if(rows.size!==[...counts.values()].reduce((a,b)=>a+b,0))throw Error('incomplete')
-  return {accounts:[...rows.values()]}
+  return {
+  accounts: [...rows.values()].filter(acc => acc.price < 1950000)
+}
 }
 let pending
 module.exports=async function handler(req,res){
